@@ -1,0 +1,56 @@
+name: VF unpublished delivery proof (synthetic)
+on:
+  push:
+    branches: [dot/vf-private-delivery-check]
+    paths: [.github/workflows/vf-private-delivery-check.yml]
+permissions:
+  contents: write
+jobs:
+  draft-proof:
+    if: github.repository == 'ajellia81-cmd/vf-ios-public-build' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify authenticated upload and anonymous isolation with synthetic bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          tag="vf-private-canary-$GITHUB_RUN_ID"
+          out="$(mktemp -d)"
+          id=""
+          cleanup() {
+            if [[ -n "$id" ]]; then
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"
+            fi
+            rm -rf -- "$out"
+          }
+          trap cleanup EXIT
+          status() { curl -sS --max-time 20 -o /dev/null -w '%{http_code}' "$1"; }
+          public_root="https://github.com/$GITHUB_REPOSITORY"
+          verify_hidden() {
+            local c d
+            c="$(status "$public_root")"
+            d="$(status "$public_root/releases/tag/$tag")"
+            printf 'Unauthenticated GitHub controls: repository=%s draft=%s\n' "$c" "$d"
+            [[ "$c" == 200 && "$d" == 404 ]]
+          }
+          meta="$(gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" -f name="$tag" -F draft=true)"
+          id="$(jq -er 'select(.draft == true) | .id' <<< "$meta")"
+          gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.draft' | grep -Fx true
+          verify_hidden
+          printf '%s\n' 'Synthetic delivery verification only; no IPA or game data.' > "$out/canary.txt"
+          meta="$(gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=canary.txt" -H 'Content-Type: application/octet-stream' --input "$out/canary.txt")"
+          asset="$(jq -er 'select(.state == "uploaded") | .id' <<< "$meta")"
+          digest="$(sha256sum "$out/canary.txt" | cut -d' ' -f1)"
+          [[ "$(jq -er '.digest' <<< "$meta")" == "sha256:$digest" ]]
+          gh api -H 'Accept: application/octet-stream' "repos/$GITHUB_REPOSITORY/releases/assets/$asset" > "$out/returned.txt"
+          cmp "$out/canary.txt" "$out/returned.txt"
+          [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.draft')" == true ]]
+          verify_hidden
+          download_status="$(status "$public_root/releases/download/$tag/canary.txt")"
+          printf 'Unauthenticated synthetic asset status: %s\n' "$download_status"
+          [[ "$download_status" == 404 ]]
+          printf '%s\n' 'Synthetic draft roundtrip and anonymous denial verified.'
