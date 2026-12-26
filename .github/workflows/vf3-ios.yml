@@ -26,10 +26,10 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: ajellia81-cmd/vf3-recomp
-          ref: 9a5b67b940d3af4fc7dad93c61c99140e299f676
+          ref: 0ed5b943d0a1f93d7bf3e0b4eb05fd0f0893c05d
           persist-credentials: false
       - name: Verify exact public source
-        run: test "$(git rev-parse HEAD)" = 9a5b67b940d3af4fc7dad93c61c99140e299f676
+        run: test "$(git rev-parse HEAD)" = 0ed5b943d0a1f93d7bf3e0b4eb05fd0f0893c05d
       - name: Prepare pinned XcodeGen and host SDL without Homebrew
         timeout-minutes: 20
         shell: bash
@@ -160,7 +160,7 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          tag="vf3-ios-colour-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          tag="vf3-ios-offline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
           matches=(ios/build/personal/*.ipa)
           [[ "${#matches[@]}" == 1 && -f "${matches[0]}" ]]
           ipa="${matches[0]}"
@@ -188,7 +188,7 @@ jobs:
           id="$(jq -er 'select(.draft == true) | .id' <<< "$meta")"
           gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.draft' | grep -Fx true
           verify_hidden
-          meta="$(gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=VirtuaFighter3-iOS-display-colours-unsigned.ipa" -H 'Content-Type: application/octet-stream' --input "$ipa")"
+          meta="$(gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$id/assets?name=VirtuaFighter3-iOS-offline-20261226-unsigned.ipa" -H 'Content-Type: application/octet-stream' --input "$ipa")"
           asset="$(jq -er 'select(.state == "uploaded") | .id' <<< "$meta")"
           digest="$(shasum -a 256 "$ipa" | cut -d' ' -f1)"
           [[ "$(jq -er '.digest' <<< "$meta")" == "sha256:$digest" ]]
@@ -196,7 +196,7 @@ jobs:
           cmp "$ipa" "$out/returned.txt"
           [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/$id" --jq '.draft')" == true ]]
           verify_hidden
-          download_status="$(status "$public_root/releases/download/$tag/VirtuaFighter3-iOS-display-colours-unsigned.ipa")"
+          download_status="$(status "$public_root/releases/download/$tag/VirtuaFighter3-iOS-offline-20261226-unsigned.ipa")"
           printf 'Unauthenticated synthetic asset status: %s\n' "$download_status"
           [[ "$download_status" == 404 ]]
           keep=1
